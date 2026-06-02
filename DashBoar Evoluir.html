@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Candidatos</title>
+    <!-- Tailwind CSS para design moderno e limpo -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Chart.js para gráficos dinâmicos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS para ler arquivos Excel (.xlsx) e CSV diretamente no navegador -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Topbar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50 px-6 py-4 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Análise de Candidatos</h1>
+            <p class="text-sm text-slate-500">Faça o upload de sua planilha Excel ou CSV para atualizar os indicadores</p>
+        </div>
+        
+        <!-- Botão de Upload Multipropósito -->
+        <div class="flex items-center gap-3">
+            <label for="fileInput" class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-medium px-5 py-2.5 rounded-xl shadow-sm transition-all duration-200 flex items-center gap-2 text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                Upload Base (Excel ou CSV)
+            </label>
+            <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" class="hidden" />
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+
+        <!-- Alerta de Upload Obrigatório -->
+        <div id="uploadAlert" class="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-4 rounded-xl text-sm flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Aguardando dados. Clique no botão azul <strong>"Upload Base (Excel ou CSV)"</strong> acima para carregar o arquivo de candidatos.</span>
+        </div>
+
+        <!-- Cards de Indicadores (KPIs) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs">
+                <p class="text-sm font-medium text-slate-500">Total de Candidatos</p>
+                <p id="kpiTotal" class="text-3xl font-bold text-slate-900 mt-2">0</p>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs">
+                <p class="text-sm font-medium text-slate-500">Média de Idade</p>
+                <p id="kpiIdade" class="text-3xl font-bold text-slate-900 mt-2">0 <span class="text-sm font-normal text-slate-400">anos</span></p>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs">
+                <p class="text-sm font-medium text-slate-500">Cidades Atendidas</p>
+                <p id="kpiCidades" class="text-3xl font-bold text-slate-900 mt-2">0</p>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs">
+                <p class="text-sm font-medium text-slate-500">Possuem CNH</p>
+                <p id="kpiCnh" class="text-3xl font-bold text-slate-900 mt-2">0%</p>
+            </div>
+        </section>
+
+        <!-- Seção de Gráficos: Linha 1 -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Gráfico 1: Escolaridade -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col">
+                <h3 class="font-bold text-slate-900 text-lg mb-1">Nível de Escolaridade</h3>
+                <p class="text-xs text-slate-400 mb-6">Distribuição com base na coluna "Escolaridade"</p>
+                <div class="relative flex-1 min-h-[300px] flex items-center justify-center">
+                    <canvas id="chartEscolaridade"></canvas>
+                </div>
+            </div>
+
+            <!-- Gráfico 2: Cidades -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col">
+                <h3 class="font-bold text-slate-900 text-lg mb-1">Top Localidades</h3>
+                <p class="text-xs text-slate-400 mb-6">Cidades com maior volume de candidatos ("Cidade/UF")</p>
+                <div class="relative flex-1 min-h-[300px]">
+                    <canvas id="chartCidades"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seção de Gráficos e Resumos: Linha 2 -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Gráfico 3: Distribuição de CNH -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col lg:col-span-1">
+                <h3 class="font-bold text-slate-900 text-lg mb-1">Categorias de CNH</h3>
+                <p class="text-xs text-slate-400 mb-6">Proporção por tipo de carteira</p>
+                <div class="relative flex-1 min-h-[250px] flex items-center justify-center">
+                    <canvas id="chartCnh"></canvas>
+                </div>
+            </div>
+
+            <!-- Tabela Dinâmica: Experiências mais Frequentes -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col lg:col-span-2">
+                <h3 class="font-bold text-slate-900 text-lg mb-1">Experiências Principais em Destaque</h3>
+                <p class="text-xs text-slate-400 mb-4">Cargos/Áreas mais frequentes mapeados no banco</p>
+                <div class="overflow-x-auto flex-1">
+                    <table class="w-full text-left text-sm text-slate-600">
+                        <thead class="text-xs uppercase text-slate-400 bg-slate-50 rounded-lg">
+                            <tr>
+                                <th class="p-3">Cargo / Área de Atuação</th>
+                                <th class="p-3 text-right">Qtd. Candidatos</th>
+                                <th class="p-3 text-right">Percentual</th>
+                            </tr>
+                        </thead>
+                        <tbody id="experienciaTableBody">
+                            <tr>
+                                <td colspan="3" class="p-4 text-center text-slate-400">Nenhum dado carregado.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- [NOVA SEÇÃO] Lista Detalhada de Candidatos com Busca Dinâmica -->
+        <section class="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs flex flex-col space-y-4">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                    <h3 class="font-bold text-slate-900 text-lg">Banco de Candidatos Cadastrados</h3>
+                    <p class="text-xs text-slate-400">Listagem nominal, localidade e histórico profissional</p>
+                </div>
+                <!-- Barra de Pesquisa Integrada -->
+                <div class="w-full sm:w-72 relative">
+                    <input type="text" id="searchInput" placeholder="Buscar por nome, cargo, cidade..." class="w-full bg-slate-50 border border-slate-200 text-sm px-4 py-2.5 rounded-xl focus:outline-none focus:border-blue-500 focus:bg-white transition-all">
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-600">
+                    <thead class="text-xs uppercase text-slate-400 bg-slate-50 rounded-lg">
+                        <tr>
+                            <th class="p-3">Nome Completo</th>
+                            <th class="p-3">Cidade / UF</th>
+                            <th class="p-3">Principais Experiências / Cargos</th>
+                            <th class="p-3">Escolaridade</th>
+                            <th class="p-3">Contato / E-mail</th>
+                        </tr>
+                    </thead>
+                    <tbody id="candidatosTableBody">
+                        <tr>
+                            <td colspan="5" class="p-4 text-center text-slate-400">Aguardando importação da planilha base para exibir os perfis.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        let charts = {};
+        let listaCandidatosGlobal = []; // Guarda os candidatos carregados na memória para busca em tempo real
+        
+        // Paleta de cores moderna e viva para os gráficos
+        const paletaCores = ['#2563eb', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f43f5e', '#14b8a6', '#6366f1', '#a855f7'];
+
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            
+            reader.onload = function(event) {
+                const data = new Uint8Array(event.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                
+                const primeiraAbaNome = workbook.SheetNames[0];
+                const aba = workbook.Sheets[primeiraAbaNome];
+                
+                const dadosBrutos = XLSX.utils.sheet_to_json(aba, { defval: 'N/A' });
+                
+                if(dadosBrutos.length > 0) {
+                    processarDadosPlanilha(dadosBrutos);
+                    document.getElementById('uploadAlert').classList.add('hidden');
+                } else {
+                    alert('Nenhum dado encontrado na primeira aba deste arquivo.');
+                }
+            };
+            
+            reader.readAsArrayBuffer(file);
+        });
+
+        function processarDadosPlanilha(linhas) {
+            const chaves = Object.keys(linhas[0]);
+            
+            const encontrarChaveOriginal = (termo) => {
+                return chaves.find(k => k.toLowerCase().trim() === termo.toLowerCase().trim()) || null;
+            };
+
+            // Mapeia as colunas de forma inteligente idependente de maiúsculas ou espaços extras
+            const chaveNome = encontrarChaveOriginal('nome completo') || encontrarChaveOriginal('nome');
+            const chaveIdade = encontrarChaveOriginal('idade') || encontrarChaveOriginal('idade / nasc.');
+            const chaveCidade = encontrarChaveOriginal('cidade / uf') || encontrarChaveOriginal('cidade/uf') || encontrarChaveOriginal('cidade');
+            const chaveEscolaridade = encontrarChaveOriginal('escolaridade');
+            const chaveCnh = encontrarChaveOriginal('cnh');
+            const chaveExperiencia = encontrarChaveOriginal('principais experiências / cargos') || encontrarChaveOriginal('experiência principal') || encontrarChaveOriginal('experiência');
+            const chaveContato = encontrarChaveOriginal('contato / telefone') || encontrarChaveOriginal('contato') || encontrarChaveOriginal('telefone');
+            const chaveEmail = encontrarChaveOriginal('e-mail') || encontrarChaveOriginal('email');
+
+            // Normaliza e salva os dados no array global
+            listaCandidatosGlobal = linhas.map(linha => {
+                return {
+                    nome: chaveNome ? String(linha[chaveNome]).trim() : 'Não Informado',
+                    idade: chaveIdade ? String(linha[chaveIdade]).trim() : 'N/A',
+                    cidade: chaveCidade ? String(linha[chaveCidade]).trim() : 'N/A',
+                    escolaridade: chaveEscolaridade ? String(linha[chaveEscolaridade]).trim() : 'N/A',
+                    cnh: chaveCnh ? String(linha[chaveCnh]).trim() : 'N/A',
+                    experiencia: chaveExperiencia ? String(linha[chaveExperiencia]).trim() : 'N/A',
+                    contato: chaveContato ? String(linha[chaveContato]).trim() : '',
+                    email: chaveEmail ? String(linha[chaveEmail]).trim() : ''
+                };
+            });
+
+            atualizarDashboard(listaCandidatosGlobal);
+            renderizarListaCandidatos(listaCandidatosGlobal);
+        }
+
+        function atualizarDashboard(dados) {
+            const totalCandidatos = dados.length;
+            
+            // 1. Tratamento de KPIs
+            const idadesValidas = dados.map(d => parseInt(d.idade)).filter(id => !isNaN(id));
+            const mediaIdade = idadesValidas.length > 0 ? (idadesValidas.reduce((a, b) => a + b, 0) / idadesValidas.length).toFixed(1) : "N/A";
+
+            const cidadesUnicas = [...new Set(dados.map(d => d.cidade.split('/')[0].trim()))].filter(c => c !== 'N/A' && c !== '');
+            
+            const comCnh = dados.filter(d => d.cnh !== 'N/A' && d.cnh.toLowerCase() !== 'não' && d.cnh.toLowerCase() !== 'não informado' && d.cnh.trim() !== '').length;
+            const percentualCnh = totalCandidatos > 0 ? ((comCnh / totalCandidatos) * 100).toFixed(0) : 0;
+
+            document.getElementById('kpiTotal').innerText = totalCandidatos;
+            document.getElementById('kpiIdade').innerHTML = `${mediaIdade} ${mediaIdade !== 'N/A' ? '<span class="text-sm font-normal text-slate-400">anos</span>' : ''}`;
+            document.getElementById('kpiCidades').innerText = cidadesUnicas.length;
+            document.getElementById('kpiCnh').innerText = `${percentualCnh}%`;
+
+            // 2. Criador de agrupamentos estatísticos
+            const gerarContagem = (propriedade, formatadorChave = (x) => x) => {
+                return dados.reduce((acc, obj) => {
+                    let chave = formatadorChave(obj[propriedade]);
+                    if (!chave || chave === 'N/A' || chave.trim() === '' || chave === 'Não Informado') chave = 'Não Informado';
+                    acc[chave] = (acc[chave] || 0) + 1;
+                    return acc;
+                }, {});
+            };
+
+            const contagemEscolaridade = gerarContagem('escolaridade');
+            const contagemCidades = gerarContagem('cidade', (c) => c.split('/')[0].trim());
+            const contagemCnh = gerarContagem('cnh', (c) => {
+                if(c === 'N/A' || c.toLowerCase() === 'não' || c.toLowerCase() === 'não informado' || c.trim() === '') return 'Sem CNH';
+                return 'Categoria ' + c.toUpperCase();
+            });
+            const contagemExperiencia = gerarContagem('experiencia');
+
+            // 3. Renderização dos Gráficos Interativos
+            renderizarGrafico('chartEscolaridade', 'doughnut', Object.keys(contagemEscolaridade), Object.values(contagemEscolaridade), {
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } }
+            });
+
+            const topCidades = Object.entries(contagemCidades).sort((a,b) => b[1] - a[1]).slice(0, 5);
+            renderizarGrafico('chartCidades', 'bar', topCidades.map(c => c[0]), topCidades.map(c => c[1]), {
+                indexAxis: 'y',
+                plugins: { legend: { display: false } },
+                scales: { x: { grid: { display: false }, ticks: { stepSize: 1 } } }
+            });
+
+            renderizarGrafico('chartCnh', 'pie', Object.keys(contagemCnh), Object.values(contagemCnh), {
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } }
+            });
+
+            // 4. Montagem da Tabela de Destaque (Resumo de experiências)
+            const topExperiencias = Object.entries(contagemExperiencia).sort((a,b) => b[1] - a[1]).slice(0, 5);
+            const tbody = document.getElementById('experienciaTableBody');
+            tbody.innerHTML = '';
+
+            topExperiencias.forEach(([cargo, qtd]) => {
+                const perc = ((qtd / totalCandidatos) * 100).toFixed(1);
+                tbody.innerHTML += `
+                    <tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                        <td class="p-3 font-medium text-slate-900">${cargo}</td>
+                        <td class="p-3 text-right font-semibold text-slate-700">${qtd}</td>
+                        <td class="p-3 text-right text-blue-600 font-medium">${perc}%</td>
+                    </tr>
+                `;
+            });
+        }
+
+        // [NOVA FUNÇÃO] Renderiza a tabela nominal detalhada com as informações solicitadas
+        function renderizarListaCandidatos(dados) {
+            const tbody = document.getElementById('candidatosTableBody');
+            tbody.innerHTML = '';
+
+            if (dados.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400">Nenhum candidato encontrado com os termos digitados.</td></tr>`;
+                return;
+            }
+
+            dados.forEach(candidato => {
+                // Junta o telefone e o e-mail de forma organizada
+                const blococontato = `
+                    <div class="text-xs text-slate-700 font-medium">${candidato.contato}</div>
+                    <div class="text-xs text-slate-400 break-all">${candidato.email}</div>
+                `;
+
+                tbody.innerHTML += `
+                    <tr class="border-b border-slate-100 hover:bg-slate-50/80 transition-colors">
+                        <td class="p-3 font-bold text-slate-950">${candidato.nome}</td>
+                        <td class="p-3 text-sm text-slate-600"><span class="bg-slate-100 px-2 py-1 rounded-md text-xs font-medium text-slate-700">${candidato.cidade}</span></td>
+                        <td class="p-3 text-sm text-slate-700 max-w-xs truncate md:max-w-md" title="${candidato.experiencia}">${candidato.experiencia}</td>
+                        <td class="p-3 text-xs text-slate-600 font-medium">${candidato.escolaridade}</td>
+                        <td class="p-3">${blococontato}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        // Ouvinte do campo de busca (pesquisa dinâmica multicritério)
+        document.getElementById('searchInput').addEventListener('input', function(e) {
+            const termoBusca = e.target.value.toLowerCase().trim();
+            
+            const filtrados = listaCandidatosGlobal.filter(c => {
+                return c.nome.toLowerCase().includes(termoBusca) || 
+                       c.cidade.toLowerCase().includes(termoBusca) || 
+                       c.experiencia.toLowerCase().includes(termoBusca) ||
+                       c.escolaridade.toLowerCase().includes(termoBusca);
+            });
+            
+            renderizarListaCandidatos(filtrados);
+        });
+
+        function renderizarGrafico(canvasId, tipo, labels, dados, opcoesExtras = {}) {
+            if (charts[canvasId]) {
+                charts[canvasId].destroy();
+            }
+
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            charts[canvasId] = new Chart(ctx, {
+                type: tipo,
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: dados,
+                        backgroundColor: paletaCores.slice(0, labels.length),
+                        borderWidth: tipo === 'bar' ? 0 : 2,
+                        borderRadius: tipo === 'bar' ? 6 : 0,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: Object.assign({
+                    responsive: true,
+                    maintainAspectRatio: false,
+                }, opcoesExtras)
+            });
+        }
+    </script>
+</body>
+</html>
